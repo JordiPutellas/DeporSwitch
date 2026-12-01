@@ -9,6 +9,62 @@ export const AFFINITY_GROUPS: { key: string; label: string }[] = [
   { key: "keywords", label: "Keywords" },
 ];
 
+/** Groups rendered outside the bubble tabs (gender has its own bar). */
+export const SPECIAL_GROUPS = new Set(["gender"]);
+
+/** Tabs for every non-special group the profile carries: known groups first,
+ *  in their canonical order and with Spanish labels, then any group DY adds
+ *  later under its raw key so new data shows up without a code change. */
+export function affinityTabs(
+  profile: Record<string, Record<string, number> | undefined>
+): { key: string; label: string }[] {
+  const hasData = (k: string) => {
+    const g = profile[k];
+    return !!g && typeof g === "object" && Object.keys(g).length > 0;
+  };
+  const known = AFFINITY_GROUPS.filter((g) => hasData(g.key));
+  const knownKeys = new Set(AFFINITY_GROUPS.map((g) => g.key));
+  const extra = Object.keys(profile)
+    .filter((k) => !knownKeys.has(k) && !SPECIAL_GROUPS.has(k) && hasData(k))
+    .map((k) => ({ key: k, label: k }));
+  return [...known, ...extra];
+}
+
+// ---------------------------------------------------------------------------
+// Gender
+// ---------------------------------------------------------------------------
+
+const GENDER_META: Record<string, { label: string; color: string }> = {
+  male: { label: "Hombre", color: "#38BDF8" },
+  female: { label: "Mujer", color: "#EC4899" },
+  unisex: { label: "Unisex", color: "#A3A3A3" },
+  kids: { label: "Niños", color: "#F59E0B" },
+  boy: { label: "Niño", color: "#F59E0B" },
+  girl: { label: "Niña", color: "#FACC15" },
+};
+
+export type GenderSlice = { key: string; label: string; color: string; value: number; pct: number };
+
+/** Gender scores as share-of-total slices, sorted desc (pct sums to ~100). */
+export function genderSlices(entries: Record<string, number> | undefined): GenderSlice[] {
+  if (!entries) return [];
+  const items = Object.entries(entries)
+    .filter(([, v]) => typeof v === "number" && v > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const sum = items.reduce((t, [, v]) => t + v, 0);
+  if (sum === 0) return [];
+  return items.map(([key, value], i) => {
+    const meta = GENDER_META[key.toLowerCase()];
+    return {
+      key,
+      label: meta?.label ?? key,
+      color: meta?.color ?? categoricalColor(key, i + 5),
+      value,
+      pct: Math.round((value / sum) * 100),
+    };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Circle packing (greedy tangent placement)
 // ---------------------------------------------------------------------------

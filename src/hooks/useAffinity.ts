@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 
 /** Affinity profile as returned by DY.ServerUtil.getUserAffinities:
- *  a set of groups (categories_0/1/2, color, keywords), each a map of
- *  { label: score } with score in 0..1. */
+ *  a set of groups (categories_0/1/2, color, gender, …), each a map of
+ *  { label: score }. Scores have no fixed scale (raw counts in prod). */
 export type AffinityProfile = Record<string, Record<string, number>>;
 
 type AffinityResult = { available: boolean; profile?: AffinityProfile };
@@ -53,7 +53,7 @@ function fetchAffinityProfile(): Promise<AffinityResult> {
               return;
             }
             finish({ available: true, profile });
-          }, 5);
+          }, 10); // max entries per group (DY returns at most 10)
         } catch {
           clearTimeout(timer);
           finish({ available: false });

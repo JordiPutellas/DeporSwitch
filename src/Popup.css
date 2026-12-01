@@ -237,3 +237,47 @@ body {
   font-variant-numeric: tabular-nums;
   opacity: 0.85;
 }
+/* Gender: one stacked bar above the bubble tabs */
+.affinity-gender {
+  margin: 0 4px 10px;
+}
+
+.gender-bar {
+  display: flex;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+}
+
+.gender-seg {
+  flex-basis: 0;
+  min-width: 4px;
+}
+
+.gender-legend {
+  list-style: none;
+  margin: 5px 0 0;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11.5px;
+}
+
+.gender-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gender-legend .swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.gender-legend strong {
+  font-variant-numeric: tabular-nums;
+}
