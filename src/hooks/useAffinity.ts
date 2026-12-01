@@ -16,6 +16,8 @@ export type DyExtras = {
   device?: unknown;
   counts?: Record<string, number>;
   audiences?: unknown;
+  /** id -> { name, type } from DY.audienceRules, for the user's audiences. */
+  audienceNames?: Record<string, { name: string; type?: string }>;
   audRaw?: unknown;
   activities?: unknown;
 };
@@ -152,7 +154,49 @@ function fetchDyExtras(): Promise<DyExtras | null> {
           if (dy[k] !== undefined && dy[k] !== null && !Number.isNaN(n)) counts[k] = n;
         }
         const audiences = audienceIds();
-        const activities = await recentActivities();
+
+        // Audience names live client-side in DY.audienceRules
+        // ([{ audience: id, name, audienceType, ... }]); keep only ours.
+        const audienceNames: Record<string, { name: string; type?: string }> = {};
+        try {
+          const mine = new Set(
+            (Array.isArray(audiences) ? audiences : []).map((a) => String(a))
+          );
+          const rules = Array.isArray(dy.audienceRules) ? dy.audienceRules : [];
+          for (const r of rules) {
+            const id = r && r.audience != null ? String(r.audience) : "";
+            if (id && mine.has(id) && typeof r.name === "string") {
+              audienceNames[id] = {
+                name: r.name,
+                type: typeof r.audienceType === "string" ? r.audienceType : undefined,
+              };
+            }
+          }
+        } catch {
+          /* names are optional */
+        }
+
+        // Activities come as { recently_viewed: [feedItem, ...], ... }. Feed
+        // items are huge (every locale) and carry internal fields (cost,
+        // margin, sales): keep only what the UI shows.
+        const KEEP = ["name", "brand", "sku", "price", "dy_display_price", "url", "image_url", "timestamp", "color"];
+        const trimItem = (it: any) => {
+          if (!it || typeof it !== "object") return it;
+          const o: Record<string, unknown> = {};
+          for (const k of KEEP) if (it[k] !== undefined && it[k] !== "") o[k] = it[k];
+          return o;
+        };
+        const rawActivities: any = await recentActivities();
+        let activities: unknown = rawActivities;
+        if (Array.isArray(rawActivities)) {
+          activities = rawActivities.slice(0, 20).map(trimItem);
+        } else if (rawActivities && typeof rawActivities === "object") {
+          const out: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(rawActivities)) {
+            out[k] = Array.isArray(v) ? v.slice(0, 20).map(trimItem) : v;
+          }
+          activities = out;
+        }
         return {
           dyid: dy.dyid != null ? String(dy.dyid) : undefined,
           geoCity: typeof dy.geoCity === "string" ? dy.geoCity : undefined,
@@ -160,6 +204,7 @@ function fetchDyExtras(): Promise<DyExtras | null> {
           device: safe(dy.deviceInfo),
           counts,
           audiences,
+          audienceNames,
           audRaw: safe(dy.aud),
           activities,
         } as DyExtras;

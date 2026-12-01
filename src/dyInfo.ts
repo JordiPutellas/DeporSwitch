@@ -45,23 +45,24 @@ function pick(o: Record<string, any>, keys: string[]): unknown {
   return undefined;
 }
 
-function formatTime(v: unknown): string | undefined {
-  if (v == null) return undefined;
-  let n = typeof v === "number" ? v : Number(v);
-  if (Number.isNaN(n)) {
-    const d = new Date(String(v));
-    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString();
-  }
-  if (n < 1e12) n *= 1000; // seconds -> ms
-  const d = new Date(n);
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString();
-}
+const AUDIENCE_TYPES: Record<string, string> = {
+  user_attributes: "Atributos de usuario",
+  empathy_segment: "Segmento Empathy",
+};
 
-/** One audience -> label (name, falling back to id) + id as detail. */
-export function audienceItem(a: unknown): DisplayItem {
-  // DY returns bare numeric ids (no names client-side).
+/** One audience -> label (name from DY.audienceRules, falling back to id). */
+export function audienceItem(
+  a: unknown,
+  names: Record<string, { name: string; type?: string }> = {}
+): DisplayItem {
+  // DY returns bare numeric ids; names come from DY.audienceRules.
   if (typeof a === "number" || (typeof a === "string" && /^\d+$/.test(a))) {
-    return { label: `#${a}`, detail: `Audience ID ${a} (búscalo en DY Admin)` };
+    const meta = names[String(a)];
+    if (meta) {
+      const type = meta.type ? AUDIENCE_TYPES[meta.type] ?? meta.type : undefined;
+      return { label: meta.name, detail: [`ID ${a}`, type].filter(Boolean).join(" · ") };
+    }
+    return { label: `#${a}`, detail: `Audience ID ${a} (sin nombre en DY.audienceRules)` };
   }
   if (a == null || typeof a !== "object") return { label: String(a) };
   const o = a as Record<string, any>;
@@ -71,22 +72,6 @@ export function audienceItem(a: unknown): DisplayItem {
     return { label: short(name), detail: id !== undefined ? `ID ${id}` : undefined };
   }
   return { label: id !== undefined ? `ID ${id}` : short(o) };
-}
-
-/** One recent activity -> "what" + "type · when". */
-export function activityItem(a: unknown): DisplayItem {
-  if (a == null || typeof a !== "object") return { label: String(a) };
-  const o = a as Record<string, any>;
-  const props = o.properties && typeof o.properties === "object" ? o.properties : {};
-  const what = pick({ ...props, ...o }, [
-    "name", "productName", "title", "sku", "productId", "itemId", "value", "url", "keywords",
-  ]);
-  const type = pick(o, ["type", "eventType", "event", "action", "activityType"]);
-  const when = formatTime(pick(o, ["ts", "timestamp", "time", "date", "createdAt"]));
-  return {
-    label: what !== undefined ? short(what) : short(o),
-    detail: [type, when].filter((x) => x !== undefined && x !== "").join(" · ") || undefined,
-  };
 }
 
 /** DY.deviceInfo -> "Mobile · iOS · Safari" (or the raw string). */
@@ -122,4 +107,76 @@ export function geoLabel(city?: string, code?: string): string {
   }
   name = name.replace(/_/g, " ");
   return [name, country].filter(Boolean).join(", ");
+}
+
+// ---------------------------------------------------------------------------
+// Recent activity ({ recently_viewed: [feedItem, ...], ... })
+// ---------------------------------------------------------------------------
+
+export type ActivityRow = {
+  name: string;
+  brand?: string;
+  sku?: string;
+  price?: string;
+  url?: string;
+  image?: string;
+  when?: string;
+};
+
+export type ActivityGroup = { key: string; label: string; rows: ActivityRow[] };
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  recently_viewed: "Vistos recientemente",
+  recently_purchased: "Comprados recientemente",
+  recently_added_to_cart: "Añadidos al carrito",
+  added_to_cart: "Añadidos al carrito",
+  purchased: "Comprados",
+};
+
+/** "hace 5 min" style relative time for a ms/s timestamp. */
+export function timeAgo(ts: unknown, now = Date.now()): string | undefined {
+  let n = typeof ts === "number" ? ts : Number(ts);
+  if (!n || Number.isNaN(n)) return undefined;
+  if (n < 1e12) n *= 1000;
+  const s = Math.max(0, Math.round((now - n) / 1000));
+  if (s < 60) return "ahora";
+  const m = Math.round(s / 60);
+  if (m < 60) return `hace ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = Math.round(h / 24);
+  return d < 30 ? `hace ${d} d` : new Date(n).toLocaleDateString();
+}
+
+function activityRow(it: unknown): ActivityRow {
+  if (!it || typeof it !== "object") return { name: String(it) };
+  const o = it as Record<string, any>;
+  const price = pick(o, ["dy_display_price", "price"]);
+  return {
+    name: String(pick(o, ["name", "productName", "title", "sku", "id"]) ?? short(o)),
+    brand: o.brand ? String(o.brand) : undefined,
+    sku: o.sku ? String(o.sku) : undefined,
+    price: price !== undefined ? `${price} €` : undefined,
+    url: typeof o.url === "string" ? o.url : undefined,
+    image: typeof o.image_url === "string" ? o.image_url : undefined,
+    when: timeAgo(pick(o, ["timestamp", "ts", "time"])),
+  };
+}
+
+/** Group DY recent activities by type (recently_viewed, ...). */
+export function activityGroups(data: unknown, max = 15): ActivityGroup[] {
+  if (data == null) return [];
+  if (Array.isArray(data)) {
+    return data.length
+      ? [{ key: "activity", label: "Actividad", rows: data.slice(0, max).map(activityRow) }]
+      : [];
+  }
+  if (typeof data !== "object") return [];
+  return Object.entries(data as Record<string, unknown>)
+    .filter(([, v]) => Array.isArray(v) && v.length > 0)
+    .map(([k, v]) => ({
+      key: k,
+      label: ACTIVITY_LABELS[k] ?? k.replace(/_/g, " "),
+      rows: (v as unknown[]).slice(0, max).map(activityRow),
+    }));
 }
