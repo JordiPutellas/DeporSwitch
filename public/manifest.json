@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "1.5.0",
+  "version": "1.5.1",
   "name": "DeporSwitch",
   "description": "Cambia entre dominios de Deporvillage, abre la URL equivalente y consulta tu perfil Dynamic Yield (afinidad, audiencias, actividad).",
   "action": {
@@ -8,7 +8,6 @@
   },
   "permissions": [
     "activeTab",
-    "tabs",
     "scripting"
   ],
   "host_permissions": [
