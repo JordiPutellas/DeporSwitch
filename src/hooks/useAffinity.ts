@@ -6,7 +6,25 @@ import { useEffect, useState } from "react";
  *  { label: score }. Scores have no fixed scale (raw counts in prod). */
 export type AffinityProfile = Record<string, Record<string, number>>;
 
-type AffinityResult = { available: boolean; profile?: AffinityProfile };
+/** Extra DY context read alongside the affinity profile. Every field is
+ *  optional: shapes come straight from DY globals / ServerUtil callbacks and
+ *  are normalised for display in src/dyInfo.ts. */
+export type DyExtras = {
+  dyid?: string;
+  geoCity?: string;
+  geoCode?: string;
+  device?: unknown;
+  counts?: Record<string, number>;
+  audiences?: unknown;
+  audRaw?: unknown;
+  activities?: unknown;
+};
+
+type AffinityResult = {
+  available: boolean;
+  profile?: AffinityProfile;
+  extras?: DyExtras;
+};
 
 /**
  * Runs in the PAGE MAIN WORLD (executeScript world: "MAIN"), the only place
@@ -41,6 +59,68 @@ function fetchAffinityProfile(): Promise<AffinityResult> {
         resolve(r);
       };
 
+      // Clone through JSON so the result survives executeScript's structured
+      // clone (DY objects may hold functions / DOM refs).
+      const safe = (v: unknown): unknown => {
+        if (v === undefined || v === null) return undefined;
+        try {
+          return JSON.parse(JSON.stringify(v));
+        } catch {
+          return String(v);
+        }
+      };
+
+      // Call a DY ServerUtil getter that reports via callback, tolerating both
+      // (err, data) and (data) signatures and a callback that never fires.
+      const viaCallback = (name: string): Promise<unknown> =>
+        new Promise((res) => {
+          const fn = dy.ServerUtil && dy.ServerUtil[name];
+          if (typeof fn !== "function") {
+            res(undefined);
+            return;
+          }
+          let done = false;
+          const t = setTimeout(() => {
+            done = true;
+            res(undefined);
+          }, 3000);
+          try {
+            fn.call(dy.ServerUtil, function (...args: unknown[]) {
+              if (done) return;
+              done = true;
+              clearTimeout(t);
+              if (args.length >= 2) res(args[0] ? undefined : safe(args[1]));
+              else res(safe(args[0]));
+            });
+          } catch {
+            done = true;
+            clearTimeout(t);
+            res(undefined);
+          }
+        });
+
+      const collectExtras = async () => {
+        const counts: Record<string, number> = {};
+        for (const k of ["rvCount", "rpCount", "csCount", "wlCount"]) {
+          const n = Number(dy[k]);
+          if (dy[k] !== undefined && dy[k] !== null && !Number.isNaN(n)) counts[k] = n;
+        }
+        const [audiences, activities] = await Promise.all([
+          viaCallback("getUserAudiences"),
+          viaCallback("getUserRecentActivities"),
+        ]);
+        return {
+          dyid: dy.dyid != null ? String(dy.dyid) : undefined,
+          geoCity: typeof dy.geoCity === "string" ? dy.geoCity : undefined,
+          geoCode: typeof dy.geoCode === "string" ? dy.geoCode : undefined,
+          device: safe(dy.deviceInfo),
+          counts,
+          audiences,
+          audRaw: safe(dy.aud),
+          activities,
+        } as DyExtras;
+      };
+
       // Guard against DY never invoking the callback.
       const timer = setTimeout(() => finish({ available: false }), 5000);
 
@@ -52,7 +132,10 @@ function fetchAffinityProfile(): Promise<AffinityResult> {
               finish({ available: false });
               return;
             }
-            finish({ available: true, profile });
+            collectExtras().then(
+              (extras) => finish({ available: true, profile, extras }),
+              () => finish({ available: true, profile })
+            );
           }, 10); // max entries per group (DY returns at most 10)
         } catch {
           clearTimeout(timer);
@@ -73,6 +156,7 @@ function fetchAffinityProfile(): Promise<AffinityResult> {
 const useAffinity = () => {
   const [available, setAvailable] = useState(false);
   const [profile, setProfile] = useState<AffinityProfile | null>(null);
+  const [extras, setExtras] = useState<DyExtras | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -104,6 +188,7 @@ const useAffinity = () => {
             if (res?.available && res.profile) {
               setAvailable(true);
               setProfile(res.profile);
+              setExtras(res.extras ?? null);
             }
           }
         );
@@ -113,7 +198,7 @@ const useAffinity = () => {
     });
   }, []);
 
-  return { available, profile, loading };
+  return { available, profile, extras, loading };
 };
 
 export default useAffinity;
