@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import type { AffinityProfile } from "../hooks/useAffinity";
 import {
-  AFFINITY_GROUPS,
+  affinityTabs,
   buildBubbles,
   categoricalColor,
   colorNameColor,
   contrastText,
+  genderSlices,
   truncate,
 } from "../affinity";
 
@@ -18,15 +19,9 @@ interface AffinityPanelProps {
 }
 
 const AffinityPanel: React.FC<AffinityPanelProps> = ({ profile }) => {
-  // Only groups that the profile actually carries with data.
-  const groups = useMemo(
-    () =>
-      AFFINITY_GROUPS.filter((g) => {
-        const grp = profile[g.key];
-        return grp && Object.keys(grp).length > 0;
-      }),
-    [profile]
-  );
+  // Every bubble-able group the profile carries with data (new DY groups too).
+  const groups = useMemo(() => affinityTabs(profile), [profile]);
+  const gender = useMemo(() => genderSlices(profile.gender), [profile]);
 
   const [active, setActive] = useState<string>(groups[0]?.key ?? "");
   const current = groups.find((g) => g.key === active) ?? groups[0];
@@ -38,10 +33,35 @@ const AffinityPanel: React.FC<AffinityPanelProps> = ({ profile }) => {
     return buildBubbles(entries, W, H, colorFor);
   }, [profile, activeKey]);
 
-  if (!current) return null;
+  if (!current && gender.length === 0) return null;
 
   return (
     <div className="affinity">
+      {gender.length > 0 && (
+        <div className="affinity-gender" aria-label="Afinidad por género">
+          <div className="gender-bar">
+            {gender.map((g) => (
+              <span
+                key={g.key}
+                className="gender-seg"
+                style={{ flexGrow: g.value, backgroundColor: g.color }}
+                title={`${g.label} · ${g.pct}% · score DY: ${g.value}`}
+              />
+            ))}
+          </div>
+          <ul className="gender-legend">
+            {gender.map((g) => (
+              <li key={g.key}>
+                <span className="swatch" style={{ backgroundColor: g.color }} />
+                {g.label} <strong>{g.pct}%</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {current && (
+      <>
       <div className="affinity-tabs">
         {groups.map((g) => (
           <button
@@ -109,10 +129,12 @@ const AffinityPanel: React.FC<AffinityPanelProps> = ({ profile }) => {
           <li key={b.key} title={b.key}>
             <span className="swatch" style={{ backgroundColor: b.color }} />
             <span className="name">{b.key}</span>
-            <span className="val">{b.pct}%</span>
+            <span className="val">{b.pct > 0 ? `${b.pct}%` : "<1%"}</span>
           </li>
         ))}
       </ul>
+      </>
+      )}
     </div>
   );
 };
