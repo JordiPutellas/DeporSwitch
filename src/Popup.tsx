@@ -91,6 +91,8 @@ const Popup: React.FC = () => {
 
   // sku copy feedback
   const [skuCopied, setSkuCopied] = useState(false);
+  // "copy all URLs" feedback text (null = idle)
+  const [allCopiedMsg, setAllCopiedMsg] = useState<string | null>(null);
 
   // ref to latest states to avoid stale closures in message handlers
   const statesRef = useRef(states);
@@ -284,6 +286,33 @@ const Popup: React.FC = () => {
     await copyToClipboard(domainRoot);
   };
 
+  // One URL per domain, one per line ("com: https://..."), ready to paste in
+  // Jira/Slack. Prefers the page's hreflang equivalents; otherwise an already
+  // resolved URL, then the SKU search, then the domain root.
+  const handleCopyAll = async () => {
+    let fallbacks = 0;
+    const lines = domains.map((d) => {
+      const origin = `https://www.deporvillage.${d}`;
+      const direct = alternates[d];
+      if (direct) return `${d}: ${direct}`;
+      const resolved = sanitizeUrl(statesRef.current?.[d]?.finalUrl ?? null, d);
+      if (resolved) return `${d}: ${resolved}`;
+      fallbacks++;
+      return hasSku
+        ? `${d}: ${origin}/catalogsearch/result?q=${encodeURIComponent(normalizedSku)}`
+        : `${d}: ${origin}/`;
+    });
+
+    await copyToClipboard(lines.join("\n"));
+    const kind = hasSku ? "por búsqueda" : "a portada";
+    setAllCopiedMsg(
+      fallbacks
+        ? `¡Copiadas ${domains.length} URLs! (${fallbacks} ${kind})`
+        : `¡Copiadas ${domains.length} URLs!`
+    );
+    setTimeout(() => setAllCopiedMsg(null), 1800);
+  };
+
   return (
     <div className={`popup ${showAffinity ? "popup--wide" : ""}`}>
       <div className="header">
@@ -339,6 +368,14 @@ const Popup: React.FC = () => {
           );
         })}
       </div>
+
+      <button
+        className={`copy-all-btn ${allCopiedMsg ? "copied" : ""}`}
+        onClick={handleCopyAll}
+        title="Copia la URL equivalente de cada país, una por línea"
+      >
+        {allCopiedMsg ?? "Copiar URLs de todos los países"}
+      </button>
 
       {affinityAvailable && affinityProfile && (
         <div className="affinity-section">

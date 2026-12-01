@@ -126,6 +126,24 @@ body {
 
 }
 
+/* "Copy all URLs" button under the domain grid */
+.popup button.copy-all-btn {
+  width: calc(100% - 12px);
+  margin: 2px auto 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+.popup button.copy-all-btn.copied {
+  border-color: #05b54e;
+  color: #05b54e;
+}
+
+.popup button.copy-all-btn.copied:hover {
+  background-color: var(--button-background-dark);
+}
+
 /* ---- Affinity (Dynamic Yield) ---------------------------------------- */
 
 /* Grow the popup when the affinity view is open so bubbles have room */
