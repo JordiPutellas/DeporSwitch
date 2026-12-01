@@ -105,3 +105,17 @@ export const COUNT_LABELS: Record<string, string> = {
   csCount: "Carrito",
   wlCount: "Wishlist",
 };
+
+/** DY.geoCity comes as "ES_CT_Castelldefels" (country_region_city): keep the
+ *  city and append the country from geoCode (or the prefix) -> "Castelldefels, ES". */
+export function geoLabel(city?: string, code?: string): string {
+  let name = (city ?? "").trim();
+  let country = (code ?? "").trim();
+  const m = /^([A-Z]{2})_[A-Z0-9]{1,3}_(.+)$/.exec(name);
+  if (m) {
+    name = m[2];
+    if (!country) country = m[1];
+  }
+  name = name.replace(/_/g, " ");
+  return [name, country].filter(Boolean).join(", ");
+}

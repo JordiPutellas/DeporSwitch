@@ -5,6 +5,7 @@ import {
   activityItem,
   audienceItem,
   deviceLabel,
+  geoLabel,
   toList,
 } from "../dyInfo";
 import { copyToClipboard } from "../utils";
@@ -32,7 +33,7 @@ const DyInfoPanel: React.FC<DyInfoPanelProps> = ({ extras, profile }) => {
   );
 
   const device = deviceLabel(extras.device);
-  const geo = [extras.geoCity, extras.geoCode].filter(Boolean).join(", ");
+  const geo = geoLabel(extras.geoCity, extras.geoCode);
   const counts = Object.entries(extras.counts ?? {});
 
   const flash = (what: string) => {
