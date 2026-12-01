@@ -5,6 +5,7 @@ import {
   activityItem,
   audienceItem,
   deviceLabel,
+  geoLabel,
   toList,
 } from "../dyInfo";
 import { copyToClipboard } from "../utils";
@@ -22,8 +23,9 @@ const DyInfoPanel: React.FC<DyInfoPanelProps> = ({ extras, profile }) => {
 
   const audiences = useMemo(() => {
     const list = toList(extras.audiences);
-    // Fallback: DY.aud carries the audience ids when the API gave nothing.
-    return (list.length ? list : toList(extras.audRaw)).map(audienceItem);
+    // Fallback: DY.aud ("123.456") carries the ids when the API gave nothing.
+    const raw = typeof extras.audRaw === "string" ? extras.audRaw.split(".") : extras.audRaw;
+    return (list.length ? list : toList(raw)).map(audienceItem);
   }, [extras]);
 
   const activities = useMemo(
@@ -32,7 +34,7 @@ const DyInfoPanel: React.FC<DyInfoPanelProps> = ({ extras, profile }) => {
   );
 
   const device = deviceLabel(extras.device);
-  const geo = [extras.geoCity, extras.geoCode].filter(Boolean).join(", ");
+  const geo = geoLabel(extras.geoCity, extras.geoCode);
   const counts = Object.entries(extras.counts ?? {});
 
   const flash = (what: string) => {
