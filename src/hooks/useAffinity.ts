@@ -20,11 +20,7 @@ export type DyExtras = {
   activities?: unknown;
 };
 
-type AffinityResult = {
-  available: boolean;
-  profile?: AffinityProfile;
-  extras?: DyExtras;
-};
+type AffinityResult = { available: boolean; profile?: AffinityProfile };
 
 /**
  * Runs in the PAGE MAIN WORLD (executeScript world: "MAIN"), the only place
@@ -58,6 +54,44 @@ function fetchAffinityProfile(): Promise<AffinityResult> {
         settled = true;
         resolve(r);
       };
+
+      // Guard against DY never invoking the callback.
+      const timer = setTimeout(() => finish({ available: false }), 5000);
+
+      dy.API("callback", () => {
+        try {
+          dy.ServerUtil.getUserAffinities((err: unknown, profile: any) => {
+            clearTimeout(timer);
+            if (err || !profile || typeof profile !== "object") {
+              finish({ available: false });
+              return;
+            }
+            finish({ available: true, profile });
+          }, 10); // max entries per group (DY returns at most 10)
+        } catch {
+          clearTimeout(timer);
+          finish({ available: false });
+        }
+      });
+    } catch {
+      resolve({ available: false });
+    }
+  });
+}
+
+/**
+ * Runs in the PAGE MAIN WORLD, separately from fetchAffinityProfile so a slow
+ * or silent DY getter can never delay (or hide) the affinity view. Only
+ * called once the affinity call has confirmed DY access. Self-contained.
+ */
+function fetchDyExtras(): Promise<DyExtras | null> {
+  return new Promise((resolve) => {
+    try {
+      const dy = (window as any).DY;
+      if (!dy || !dy.ServerUtil) {
+        resolve(null);
+        return;
+      }
 
       // Clone through JSON so the result survives executeScript's structured
       // clone (DY objects may hold functions / DOM refs).
@@ -121,29 +155,9 @@ function fetchAffinityProfile(): Promise<AffinityResult> {
         } as DyExtras;
       };
 
-      // Guard against DY never invoking the callback.
-      const timer = setTimeout(() => finish({ available: false }), 5000);
-
-      dy.API("callback", () => {
-        try {
-          dy.ServerUtil.getUserAffinities((err: unknown, profile: any) => {
-            clearTimeout(timer);
-            if (err || !profile || typeof profile !== "object") {
-              finish({ available: false });
-              return;
-            }
-            collectExtras().then(
-              (extras) => finish({ available: true, profile, extras }),
-              () => finish({ available: true, profile })
-            );
-          }, 10); // max entries per group (DY returns at most 10)
-        } catch {
-          clearTimeout(timer);
-          finish({ available: false });
-        }
-      });
+      collectExtras().then(resolve, () => resolve(null));
     } catch {
-      resolve({ available: false });
+      resolve(null);
     }
   });
 }
@@ -188,7 +202,15 @@ const useAffinity = () => {
             if (res?.available && res.profile) {
               setAvailable(true);
               setProfile(res.profile);
-              setExtras(res.extras ?? null);
+              // Extras load on their own; the affinity view is already shown.
+              chrome.scripting.executeScript(
+                { target: { tabId }, world: "MAIN", func: fetchDyExtras },
+                (extraResults) => {
+                  if (chrome.runtime.lastError) return;
+                  const ex = extraResults?.[0]?.result as DyExtras | null | undefined;
+                  if (ex) setExtras(ex);
+                }
+              );
             }
           }
         );
