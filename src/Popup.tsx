@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import useSkuAndDomain from "./hooks/useSkuAndDomain";
 import useAffinity from "./hooks/useAffinity";
 import AffinityPanel from "./components/AffinityPanel";
+import DyInfoPanel from "./components/DyInfoPanel";
 import { copyToClipboard } from "./utils";
 import "./Popup.css";
 import logo from "../public/logo.png";
@@ -69,7 +70,11 @@ function sanitizeUrl(raw: string | null, domain?: string): string | null {
 
 const Popup: React.FC = () => {
   const { sku, alternates } = useSkuAndDomain();
-  const { available: affinityAvailable, profile: affinityProfile } = useAffinity();
+  const {
+    available: affinityAvailable,
+    profile: affinityProfile,
+    extras: dyExtras,
+  } = useAffinity();
   const [showAffinity, setShowAffinity] = useState(false);
 
   // normalized sku used for storage keys / messaging
@@ -342,10 +347,15 @@ const Popup: React.FC = () => {
             onClick={() => setShowAffinity((s) => !s)}
             aria-expanded={showAffinity}
           >
-            {showAffinity ? "Ocultar afinidad ▲" : "Mi afinidad ▼"}
+            {showAffinity ? "Ocultar perfil DY ▲" : "Mi perfil DY ▼"}
           </button>
 
-          {showAffinity && <AffinityPanel profile={affinityProfile} />}
+          {showAffinity && (
+            <>
+              {dyExtras && <DyInfoPanel extras={dyExtras} profile={affinityProfile} />}
+              <AffinityPanel profile={affinityProfile} />
+            </>
+          )}
         </div>
       )}
     </div>
