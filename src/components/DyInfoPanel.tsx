@@ -23,8 +23,9 @@ const DyInfoPanel: React.FC<DyInfoPanelProps> = ({ extras, profile }) => {
 
   const audiences = useMemo(() => {
     const list = toList(extras.audiences);
-    // Fallback: DY.aud carries the audience ids when the API gave nothing.
-    return (list.length ? list : toList(extras.audRaw)).map(audienceItem);
+    // Fallback: DY.aud ("123.456") carries the ids when the API gave nothing.
+    const raw = typeof extras.audRaw === "string" ? extras.audRaw.split(".") : extras.audRaw;
+    return (list.length ? list : toList(raw)).map(audienceItem);
   }, [extras]);
 
   const activities = useMemo(

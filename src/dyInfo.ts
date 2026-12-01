@@ -59,6 +59,10 @@ function formatTime(v: unknown): string | undefined {
 
 /** One audience -> label (name, falling back to id) + id as detail. */
 export function audienceItem(a: unknown): DisplayItem {
+  // DY returns bare numeric ids (no names client-side).
+  if (typeof a === "number" || (typeof a === "string" && /^\d+$/.test(a))) {
+    return { label: `#${a}`, detail: `Audience ID ${a} (búscalo en DY Admin)` };
+  }
   if (a == null || typeof a !== "object") return { label: String(a) };
   const o = a as Record<string, any>;
   const name = pick(o, ["name", "audienceName", "title", "label"]);

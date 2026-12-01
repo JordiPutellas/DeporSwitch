@@ -104,11 +104,11 @@ function fetchDyExtras(): Promise<DyExtras | null> {
         }
       };
 
-      // Call a DY ServerUtil getter that reports via callback, tolerating both
-      // (err, data) and (data) signatures and a callback that never fires.
-      const viaCallback = (name: string): Promise<unknown> =>
+      // DY.ServerUtil.getUserRecentActivities(_, _, options, callback): fetches
+      // /sections/<s>/users/<dyid>/activities and calls back (err, json).
+      const recentActivities = (): Promise<unknown> =>
         new Promise((res) => {
-          const fn = dy.ServerUtil && dy.ServerUtil[name];
+          const fn = dy.ServerUtil.getUserRecentActivities;
           if (typeof fn !== "function") {
             res(undefined);
             return;
@@ -117,14 +117,13 @@ function fetchDyExtras(): Promise<DyExtras | null> {
           const t = setTimeout(() => {
             done = true;
             res(undefined);
-          }, 3000);
+          }, 4000);
           try {
-            fn.call(dy.ServerUtil, function (...args: unknown[]) {
+            fn.call(dy.ServerUtil, undefined, undefined, undefined, (err: unknown, data: unknown) => {
               if (done) return;
               done = true;
               clearTimeout(t);
-              if (args.length >= 2) res(args[0] ? undefined : safe(args[1]));
-              else res(safe(args[0]));
+              res(err ? undefined : safe(data));
             });
           } catch {
             done = true;
@@ -133,16 +132,27 @@ function fetchDyExtras(): Promise<DyExtras | null> {
           }
         });
 
+      // DY.ServerUtil.getUserAudiences(opts) is synchronous and returns the
+      // audience ids as numbers (from DY.Audiences + DY.aud [+ DY.shrAud]).
+      const audienceIds = (): unknown => {
+        try {
+          const fn = dy.ServerUtil.getUserAudiences;
+          return typeof fn === "function"
+            ? safe(fn.call(dy.ServerUtil, { INCLUDE_SHARED_AUDIENCES: true }))
+            : undefined;
+        } catch {
+          return undefined;
+        }
+      };
+
       const collectExtras = async () => {
         const counts: Record<string, number> = {};
         for (const k of ["rvCount", "rpCount", "csCount", "wlCount"]) {
           const n = Number(dy[k]);
           if (dy[k] !== undefined && dy[k] !== null && !Number.isNaN(n)) counts[k] = n;
         }
-        const [audiences, activities] = await Promise.all([
-          viaCallback("getUserAudiences"),
-          viaCallback("getUserRecentActivities"),
-        ]);
+        const audiences = audienceIds();
+        const activities = await recentActivities();
         return {
           dyid: dy.dyid != null ? String(dy.dyid) : undefined,
           geoCity: typeof dy.geoCity === "string" ? dy.geoCity : undefined,
